@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client Directory - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="page-head">
+      <p class="muted" id="count"></p>
+      <a class="btn" href="register.html">+ Register new client</a>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Search by name, ID, city or profession...">
+      <select id="f-gender"><option value="">All genders</option><option>Male</option><option>Female</option></select>
+      <select id="f-religion"></select>
+      <select id="f-status"></select>
+      <select id="f-sort">
+        <option value="new">Newest first</option>
+        <option value="name">Name A-Z</option>
+        <option value="age">Age (low to high)</option>
+      </select>
+    </div>
+
+    <div class="grid cols-3" id="list"></div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if (initPage('clients', 'Client Directory', { staffOnly: true })) {
+      fillSelect($('#f-religion'), RELIGIONS, { placeholder: 'All religions' });
+      fillSelect($('#f-status'), CLIENT_STATUS, { placeholder: 'All statuses' });
+
+      function render() {
+        const q = $('#q').value.trim().toLowerCase();
+        const gender = $('#f-gender').value, religion = $('#f-religion').value, status = $('#f-status').value;
+        const sort = $('#f-sort').value;
+
+        let list = getClients().filter(c =>
+          (!q || [c.name, c.id, c.city, c.profession].some(v => String(v).toLowerCase().includes(q))) &&
+          (!gender || c.gender === gender) &&
+          (!religion || c.religion === religion) &&
+          (!status || c.status === status));
+
+        if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+        else if (sort === 'age') list.sort((a, b) => a.age - b.age);
+        else list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+        $('#count').textContent = `Showing ${list.length} of ${getClients().length} clients`;
+        $('#list').innerHTML = list.length ? list.map(c => `
+          <article class="card client-card" style="margin-bottom:0">
+            <div class="top">
+              ${avatar(c, 56)}
+              <div style="flex:1;min-width:0">
+                <h3>${esc(c.name)}</h3>
+                <div class="meta">${esc(c.id)} - ${esc(c.gender)}, ${c.age} yrs</div>
+              </div>
+              ${badge(c.status)}
+            </div>
+            <div class="facts">
+              <span><b>City:</b> ${esc(c.city)}</span>
+              <span><b>Religion:</b> ${esc(c.religion)}</span>
+              <span><b>Education:</b> ${esc(c.education)}</span>
+              <span><b>Work:</b> ${esc(c.profession)}</span>
+            </div>
+            <div class="btn-row">
+              <a class="btn sm" href="profile.html?id=${esc(c.id)}">View</a>
+              <a class="btn sm secondary" href="register.html?edit=${esc(c.id)}">Edit</a>
+              <a class="btn sm secondary" href="matches.html?client=${esc(c.id)}">Matches</a>
+              <button class="btn sm danger" data-del="${esc(c.id)}">Delete</button>
+            </div>
+          </article>`).join('')
+          : '<div class="card empty" style="grid-column:1/-1">No clients match your search.</div>';
+      }
+
+      $('#list').addEventListener('click', e => {
+        const id = e.target.dataset.del;
+        if (!id) return;
+        const c = getClient(id);
+        if (confirm(`Delete ${c.name}? Their matches, inquiries and messages will also be removed.`)) {
+          deleteClientEverywhere(id);
+          toast('Client deleted');
+          render();
+        }
+      });
+      ['q', 'f-gender', 'f-religion', 'f-status', 'f-sort'].forEach(id => $('#' + id).addEventListener('input', render));
+      render();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Client Registration - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="stepper" id="stepper"></div>
+
+    <form id="reg-form" class="card" novalidate>
+
+      <!-- STEP 1: PERSONAL -->
+      <section data-step="1">
+        <h2>Personal details</h2>
+        <div class="form-grid">
+          <div class="field"><label>Full name <span class="req">*</span></label><input name="name" required minlength="3"></div>
+          <div class="field"><label>Gender <span class="req">*</span></label>
+            <select name="gender" required><option value="">Select</option><option>Male</option><option>Female</option></select></div>
+          <div class="field"><label>Age <span class="req">*</span></label><input name="age" type="number" min="18" max="80" required></div>
+          <div class="field"><label>Height (cm)</label><input name="height" type="number" min="120" max="230"></div>
+          <div class="field"><label>Marital status <span class="req">*</span></label><select name="maritalStatus" id="f-marital" required></select></div>
+          <div class="field"><label>Religion <span class="req">*</span></label><select name="religion" id="f-religion" required></select></div>
+          <div class="field"><label>Caste / community</label><input name="caste"></div>
+          <div class="field"><label>Mother tongue</label><input name="motherTongue"></div>
+          <div class="field"><label>City <span class="req">*</span></label><input name="city" required></div>
+          <div class="field"><label>State</label><input name="state"></div>
+          <div class="field"><label>Phone (10 digits) <span class="req">*</span></label><input name="phone" required inputmode="numeric" pattern="[0-9]{10}" title="Enter a 10 digit phone number"></div>
+          <div class="field"><label>Email</label><input name="email" type="email"></div>
+          <div class="field full">
+            <label>Profile photo (optional)</label>
+            <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+              <div id="photo-box"></div>
+              <div><input type="file" id="photo-input" accept="image/*"><div class="hint">Photo is resized and saved in your browser only.</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: FAMILY -->
+      <section data-step="2" class="hidden">
+        <h2>Family details</h2>
+        <div class="form-grid">
+          <div class="field"><label>Father's occupation</label><input name="fatherOcc"></div>
+          <div class="field"><label>Mother's occupation</label><input name="motherOcc"></div>
+          <div class="field"><label>Number of siblings</label><input name="siblings" type="number" min="0" max="15"></div>
+          <div class="field"><label>Family type</label><select name="familyType"><option>Nuclear</option><option>Joint</option></select></div>
+          <div class="field full"><label>About me / family</label><textarea name="about" maxlength="500"></textarea></div>
+        </div>
+      </section>
+
+      <!-- STEP 3: EDUCATION & CAREER -->
+      <section data-step="3" class="hidden">
+        <h2>Education &amp; career</h2>
+        <div class="form-grid">
+          <div class="field"><label>Highest education <span class="req">*</span></label><select name="education" id="f-edu" required></select></div>
+          <div class="field"><label>Profession <span class="req">*</span></label><input name="profession" required></div>
+          <div class="field"><label>Annual income (₹)</label><input name="income" type="number" min="0" step="10000"></div>
+        </div>
+      </section>
+
+      <!-- STEP 4: PARTNER PREFERENCES -->
+      <section data-step="4" class="hidden">
+        <h2>Partner preferences</h2>
+        <p class="muted small">These preferences drive the automatic matchmaking score.</p>
+        <div class="form-grid">
+          <div class="field"><label>Preferred age from <span class="req">*</span></label><input name="ageMin" type="number" min="18" max="80" required></div>
+          <div class="field"><label>Preferred age to <span class="req">*</span></label><input name="ageMax" type="number" min="18" max="80" required></div>
+          <div class="field"><label>Religion</label><select name="prefReligion" id="p-religion"></select></div>
+          <div class="field"><label>City (or "Any")</label><input name="prefCity" placeholder="Any"></div>
+          <div class="field"><label>Minimum education</label><select name="prefEducation" id="p-edu"></select></div>
+          <div class="field"><label>Marital status</label><select name="prefMarital" id="p-marital"></select></div>
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <button type="button" class="btn secondary" id="back-btn">&larr; Back</button>
+        <div class="btn-row">
+          <a class="btn secondary" href="clients.html">Cancel</a>
+          <button type="button" class="btn" id="next-btn">Next &rarr;</button>
+          <button type="submit" class="btn ok hidden" id="submit-btn">Save client</button>
+        </div>
+      </div>
+    </form>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const session = initPage('register', 'Client Registration', { staffOnly: true });
+    if (session) {
+      const form = $('#reg-form');
+      const STEP_NAMES = ['Personal', 'Family', 'Education', 'Preferences'];
+      const TOTAL = STEP_NAMES.length;
+      let step = 1;
+      let photoData = '';
+
+      // Fill the dropdowns
+      fillSelect($('#f-marital'), MARITAL, { placeholder: 'Select' });
+      fillSelect($('#f-religion'), RELIGIONS, { placeholder: 'Select' });
+      fillSelect($('#f-edu'), EDU, { placeholder: 'Select' });
+      fillSelect($('#p-religion'), RELIGIONS, { any: true });
+      fillSelect($('#p-edu'), EDU, { any: true });
+      fillSelect($('#p-marital'), MARITAL, { any: true });
+
+      // Edit mode: register.html?edit=C003
+      const editId = new URLSearchParams(location.search).get('edit');
+      const editing = editId ? getClient(editId) : null;
+      if (editing) {
+        const set = (name, val) => { const el = form.elements[name]; if (el && val !== undefined && val !== null) el.value = val; };
+        ['name', 'gender', 'age', 'height', 'maritalStatus', 'religion', 'caste', 'motherTongue', 'city', 'state', 'phone', 'email',
+          'fatherOcc', 'motherOcc', 'siblings', 'familyType', 'about', 'education', 'profession', 'income'].forEach(n => set(n, editing[n]));
+        const p = editing.pref || {};
+        set('ageMin', p.ageMin); set('ageMax', p.ageMax); set('prefReligion', p.religion || 'Any');
+        set('prefCity', p.city || 'Any'); set('prefEducation', p.education || 'Any'); set('prefMarital', p.maritalStatus || 'Any');
+        photoData = editing.photo || '';
+        $('#submit-btn').textContent = 'Update client';
+      } else {
+        form.elements.prefCity.value = 'Any';
+      }
+
+      function showPhoto() {
+        const name = form.elements.name.value || 'New Client';
+        $('#photo-box').innerHTML = photoData
+          ? `<img class="photo-preview" src="${photoData}" alt="Preview">`
+          : avatar({ name, photo: '' }, 96);
+      }
+      showPhoto();
+      form.elements.name.addEventListener('input', () => { if (!photoData) showPhoto(); });
+
+      // Resize the chosen photo to max 300px so it fits in localStorage
+      $('#photo-input').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) return toast('Please choose an image file.');
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, 300 / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            photoData = canvas.toDataURL('image/jpeg', 0.8);
+            showPhoto();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Step navigation
+      function renderStep() {
+        $$('[data-step]').forEach(s => s.classList.toggle('hidden', Number(s.dataset.step) !== step));
+        $('#stepper').innerHTML = STEP_NAMES.map((n, i) => {
+          const cls = i + 1 === step ? 'active' : i + 1 < step ? 'done' : '';
+          return `<div class="step-dot ${cls}">${i + 1}. ${n}</div>`;
+        }).join('');
+        $('#back-btn').style.visibility = step === 1 ? 'hidden' : 'visible';
+        $('#next-btn').classList.toggle('hidden', step === TOTAL);
+        $('#submit-btn').classList.toggle('hidden', step !== TOTAL);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      // Check the fields of the current step using the browser's built-in validation
+      function stepIsValid() {
+        const section = $(`[data-step="${step}"]`);
+        for (const field of $$('input, select, textarea', section)) {
+          if (field.type === 'file') continue;
+          if (!field.checkValidity()) { field.reportValidity(); return false; }
+        }
+        if (step === 1) {
+          const nm = form.elements.name.value.trim();
+          if (!nm) { toast('Please enter the full name.'); return false; }
+        }
+        if (step === 4) {
+          const min = Number(form.elements.ageMin.value), max = Number(form.elements.ageMax.value);
+          if (min > max) { toast('"Age from" cannot be greater than "Age to".'); return false; }
+        }
+        return true;
+      }
+
+      $('#next-btn').onclick = () => { if (stepIsValid()) { step++; renderStep(); } };
+      $('#back-btn').onclick = () => { if (step > 1) { step--; renderStep(); } };
+
+      // Save
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        if (!stepIsValid()) return;
+        const f = form.elements;
+        const clients = getClients();
+
+        // Do not allow the same phone number twice
+        const phone = f.phone.value.trim();
+        if (clients.some(c => c.phone === phone && (!editing || c.id !== editing.id))) {
+          step = 1; renderStep();
+          return toast('Another client already uses this phone number.');
+        }
+
+        const data = {
+          name: f.name.value.trim(), gender: f.gender.value, age: Number(f.age.value),
+          height: Number(f.height.value) || '', maritalStatus: f.maritalStatus.value, religion: f.religion.value,
+          caste: f.caste.value.trim(), motherTongue: f.motherTongue.value.trim(),
+          city: f.city.value.trim(), state: f.state.value.trim(), phone, email: f.email.value.trim(),
+          fatherOcc: f.fatherOcc.value.trim(), motherOcc: f.motherOcc.value.trim(),
+          siblings: Number(f.siblings.value) || 0, familyType: f.familyType.value, about: f.about.value.trim(),
+          education: f.education.value, profession: f.profession.value.trim(), income: Number(f.income.value) || 0,
+          photo: photoData,
+          pref: {
+            ageMin: Number(f.ageMin.value), ageMax: Number(f.ageMax.value), religion: f.prefReligion.value,
+            city: f.prefCity.value.trim() || 'Any', education: f.prefEducation.value, maritalStatus: f.prefMarital.value
+          }
+        };
+
+        if (editing) {
+          const i = clients.findIndex(c => c.id === editing.id);
+          clients[i] = { ...clients[i], ...data };
+          saveClients(clients);
+          location.href = 'profile.html?id=' + editing.id;
+        } else {
+          const id = uid('C', clients);
+          clients.push({ id, ...data, status: 'Active', createdAt: new Date().toISOString() });
+          saveClients(clients);
+          location.href = 'profile.html?id=' + id;
+        }
+      });
+
+      renderStep();
+    }
+  </script>
+</body>
+</html>

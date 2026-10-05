@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Success Stories - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="page-head">
+      <p class="muted" id="count"></p>
+      <button class="btn hidden" id="add-btn">+ Add success story</button>
+    </div>
+    <div class="grid cols-2" id="list"></div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const session = initPage('stories', 'Success Stories');
+    if (session) {
+      const isStaff = session.role === 'staff';
+      if (isStaff) $('#add-btn').classList.remove('hidden');
+
+      function render() {
+        const list = getStories().sort((a, b) => new Date(b.date) - new Date(a.date));
+        $('#count').textContent = `${list.length} happy couple${list.length === 1 ? '' : 's'} so far`;
+        $('#list').innerHTML = list.length ? list.map(s => `
+          <article class="card story" style="margin-bottom:0">
+            <div class="card-head">
+              <div><h3>${esc(s.couple)}</h3><div class="small muted">${esc(s.city)} - ${fmtDate(s.date)}</div></div>
+              ${badge('Married')}
+            </div>
+            <p class="quote">${esc(s.text)}</p>
+            ${isStaff ? `<button class="btn sm danger" data-del="${s.id}">Delete</button>` : ''}
+          </article>`).join('')
+          : '<div class="card empty" style="grid-column:1/-1">No success stories yet.</div>';
+      }
+
+      // Add story (modal)
+      $('#add-btn').onclick = () => {
+        // Offer couples already marked "Married" in the match tracker
+        const married = getMatches().filter(m => m.status === 'Married').map(m => {
+          const a = getClient(m.aId), b = getClient(m.bId);
+          return a && b ? { value: m.id, label: `${a.name.split(' ')[0]} & ${b.name.split(' ')[0]}`, city: a.city } : null;
+        }).filter(Boolean);
+        openModal(`
+          <h2>Add success story</h2>
+          <form id="story-form" novalidate>
+            <div class="field" style="margin-bottom:12px"><label>Pick a married couple (optional)</label>
+              <select id="s-pick"><option value="">Type names manually</option>${married.map(m => `<option value="${esc(m.label)}|${esc(m.city)}">${esc(m.label)}</option>`).join('')}</select></div>
+            <div class="field" style="margin-bottom:12px"><label>Couple names <span class="req">*</span></label><input id="s-couple" placeholder="e.g. Rahul &amp; Meera" required></div>
+            <div class="field" style="margin-bottom:12px"><label>City <span class="req">*</span></label><input id="s-city" required></div>
+            <div class="field" style="margin-bottom:12px"><label>Their story <span class="req">*</span></label><textarea id="s-text" maxlength="500" required></textarea></div>
+            <div class="btn-row"><button class="btn" type="submit">Save story</button><button class="btn secondary" type="button" id="s-cancel">Cancel</button></div>
+          </form>`);
+        $('#s-cancel').onclick = closeModal;
+        $('#s-pick').onchange = e => {
+          if (!e.target.value) return;
+          const [names, city] = e.target.value.split('|');
+          $('#s-couple').value = names; $('#s-city').value = city;
+        };
+        $('#story-form').onsubmit = e => {
+          e.preventDefault();
+          const couple = $('#s-couple').value.trim(), city = $('#s-city').value.trim(), text = $('#s-text').value.trim();
+          if (!couple || !city || !text) return toast('Please fill in all fields.');
+          const stories = getStories();
+          stories.push({ id: uid('S', stories), couple, city, text, date: new Date().toISOString() });
+          saveStories(stories);
+          closeModal(); toast('Story added'); render();
+        };
+      };
+
+      $('#list').addEventListener('click', e => {
+        const id = e.target.dataset.del;
+        if (id && confirm('Delete this story?')) { saveStories(getStories().filter(s => s.id !== id)); render(); }
+      });
+      render();
+    }
+  </script>
+</body>
+</html>

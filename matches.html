@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matchmaking - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <section class="card">
+      <div class="card-head"><h3>Find matches for a client</h3></div>
+      <div class="toolbar" style="margin:0">
+        <select id="client-sel" class="grow"></select>
+        <select id="min-score">
+          <option value="0">All scores</option>
+          <option value="60">60% and above</option>
+          <option value="80">80% and above</option>
+          <option value="100">100% only</option>
+        </select>
+      </div>
+      <p class="small muted" style="margin:10px 0 0">
+        Score = average of (1) how well the candidate fits this client's wishes and (2) how well this client fits the candidate's wishes.
+        Five checks: age, religion, location, education, marital status.
+      </p>
+    </section>
+
+    <section class="card" id="seeker-card"></section>
+
+    <section class="card">
+      <div class="card-head"><h3>Suggested matches</h3><span class="muted small" id="result-count"></span></div>
+      <div id="results"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h3>Match tracker</h3><span class="muted small">All proposed matches</span></div>
+      <div class="table-wrap" id="tracker"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if (initPage('matches', 'Matchmaking Engine', { staffOnly: true })) {
+      const sel = $('#client-sel');
+      const clients = getClients();
+      fillSelect(sel, clientOptions(clients), { placeholder: clients.length ? 'Choose a client...' : 'No clients yet' });
+      const fromUrl = new URLSearchParams(location.search).get('client');
+      if (fromUrl && getClient(fromUrl)) sel.value = fromUrl;
+
+      const pair = (a, b) => getMatches().find(m => (m.aId === a && m.bId === b) || (m.aId === b && m.bId === a));
+      const checkChips = (res, label) => `<div class="chips" title="${label}">${res.checks.map(c =>
+        `<span class="chip ${c.ok ? 'ok' : ''}">${c.ok ? '✓' : '✗'} ${c.label}</span>`).join('')}</div>`;
+
+      function renderSeeker(c) {
+        if (!c) { $('#seeker-card').classList.add('hidden'); return; }
+        const p = c.pref || {};
+        $('#seeker-card').classList.remove('hidden');
+        $('#seeker-card').innerHTML = `
+          <div class="match-item" style="border:0;padding:0">
+            ${avatar(c, 60)}
+            <div class="match-info">
+              <h3><a href="profile.html?id=${esc(c.id)}">${esc(c.name)}</a> ${badge(c.status)}</h3>
+              <div class="small muted">${c.age} yrs - ${esc(c.city)} - ${esc(c.education)} - ${esc(c.profession)}</div>
+            </div>
+            <div class="small"><b>Looking for:</b> ${esc(c.gender === 'Male' ? 'Female' : 'Male')}, ${p.ageMin}-${p.ageMax} yrs,
+              ${esc(p.religion || 'Any')}, ${esc(p.city || 'Any')}, min ${esc(p.education || 'Any')}, ${esc(p.maritalStatus || 'Any')}</div>
+          </div>`;
+      }
+
+      function renderResults() {
+        const c = getClient(sel.value);
+        renderSeeker(c);
+        if (!c) { $('#results').innerHTML = '<div class="empty">Pick a client to see suggestions.</div>'; $('#result-count').textContent = ''; return; }
+        const min = Number($('#min-score').value);
+        const list = findMatches(c).filter(r => r.pct >= min);
+        $('#result-count').textContent = `${list.length} candidate${list.length === 1 ? '' : 's'}`;
+        $('#results').innerHTML = list.length ? list.map(r => {
+          const existing = pair(c.id, r.client.id);
+          return `
+            <div class="match-item">
+              ${avatar(r.client, 52)}
+              <div class="match-info">
+                <h3><a href="profile.html?id=${esc(r.client.id)}">${esc(r.client.name)}</a> ${badge(r.client.status)}</h3>
+                <div class="small muted">${r.client.age} yrs - ${esc(r.client.city)} - ${esc(r.client.religion)} - ${esc(r.client.education)} - ${esc(r.client.profession)}</div>
+                <div style="margin-top:6px" class="small"><b>Fits ${esc(c.name.split(' ')[0])}'s wishes:</b>${checkChips(r.ab, 'candidate fits seeker')}</div>
+                <div style="margin-top:4px" class="small"><b>Fits ${esc(r.client.name.split(' ')[0])}'s wishes:</b>${checkChips(r.ba, 'seeker fits candidate')}</div>
+              </div>
+              <div class="score"><div class="pct">${r.pct}%</div><div class="bar"><span style="width:${r.pct}%"></span></div></div>
+              <div>${existing ? badge(existing.status) : `<button class="btn sm" data-propose="${esc(r.client.id)}">Propose match</button>`}</div>
+            </div>`;
+        }).join('') : '<div class="empty">No candidates at this score level.</div>';
+      }
+
+      function renderTracker() {
+        const matches = getMatches();
+        if (!matches.length) { $('#tracker').innerHTML = '<div class="empty">No matches proposed yet.</div>'; return; }
+        $('#tracker').innerHTML = `<table>
+          <thead><tr><th>Couple</th><th>Score</th><th>Date</th><th>Status</th><th></th></tr></thead>
+          <tbody>${[...matches].reverse().map(m => {
+            const a = getClient(m.aId), b = getClient(m.bId);
+            const score = a && b ? compatibility(a, b).pct + '%' : '-';
+            return `<tr>
+              <td><b>${esc(a ? a.name : 'Deleted')}</b> &amp; <b>${esc(b ? b.name : 'Deleted')}</b></td>
+              <td>${score}</td>
+              <td>${fmtDate(m.date)}</td>
+              <td><select data-status="${m.id}">${MATCH_STATUS.map(s => `<option ${s === m.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
+              <td><button class="btn sm danger" data-remove="${m.id}">Remove</button></td>
+            </tr>`;
+          }).join('')}</tbody></table>`;
+      }
+
+      // Propose a match
+      $('#results').addEventListener('click', e => {
+        const otherId = e.target.dataset.propose;
+        if (!otherId) return;
+        const matches = getMatches();
+        matches.push({ id: uid('M', matches), aId: sel.value, bId: otherId, status: 'Proposed', date: new Date().toISOString() });
+        saveMatches(matches);
+        toast('Match proposed');
+        renderResults(); renderTracker();
+      });
+
+      // Change status / remove from tracker
+      $('#tracker').addEventListener('change', e => {
+        const id = e.target.dataset.status;
+        if (!id) return;
+        const matches = getMatches();
+        const m = matches.find(x => x.id === id);
+        m.status = e.target.value;
+        saveMatches(matches);
+        syncClientStatus([m.aId, m.bId]);
+        toast(m.status === 'Married' ? 'Congratulations! Add this couple under Success Stories.' : `Marked as ${m.status}`);
+        renderResults(); renderTracker();
+      });
+      $('#tracker').addEventListener('click', e => {
+        const id = e.target.dataset.remove;
+        if (!id || !confirm('Remove this match record?')) return;
+        const m = getMatches().find(x => x.id === id);
+        saveMatches(getMatches().filter(x => x.id !== id));
+        syncClientStatus([m.aId, m.bId]);
+        renderResults(); renderTracker();
+      });
+
+      sel.addEventListener('change', renderResults);
+      $('#min-score').addEventListener('change', renderResults);
+      renderResults();
+      renderTracker();
+    }
+  </script>
+</body>
+</html>

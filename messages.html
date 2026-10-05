@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messages - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="card chat">
+      <div class="chat-list" id="chat-list">
+        <div class="search"><input type="search" id="search" placeholder="Search clients..."></div>
+        <div id="rows"></div>
+      </div>
+      <div class="chat-main">
+        <div class="chat-title" id="chat-title">Select a conversation</div>
+        <div class="chat-body" id="chat-body"></div>
+        <form class="chat-form hidden" id="chat-form">
+          <label class="inline hidden" id="as-client-wrap"><input type="checkbox" id="as-client"> Log this as a reply received from the client</label>
+          <input type="text" id="text" placeholder="Type a message..." maxlength="500" autocomplete="off">
+          <button class="btn" type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const session = initPage('messages', 'Messages');
+    if (session) {
+      const isStaff = session.role === 'staff';
+      let current = isStaff ? new URLSearchParams(location.search).get('client') : session.clientId;
+      if (current && !getClient(current)) current = null;
+
+      const lastMessage = id => getMessages().filter(m => m.clientId === id).sort((a, b) => new Date(a.time) - new Date(b.time)).pop();
+
+      function renderList() {
+        if (!isStaff) { $('#chat-list').classList.add('hidden'); $('.chat').style.gridTemplateColumns = '1fr'; return; }
+        const q = $('#search').value.trim().toLowerCase();
+        const rows = getClients()
+          .filter(c => !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q))
+          .map(c => ({ c, last: lastMessage(c.id) }))
+          // conversations with messages first, newest on top
+          .sort((a, b) => (b.last ? new Date(b.last.time) : 0) - (a.last ? new Date(a.last.time) : 0));
+        $('#rows').innerHTML = rows.map(({ c, last }) => `
+          <div class="chat-row ${c.id === current ? 'active' : ''}" data-id="${esc(c.id)}">
+            ${avatar(c, 38)}
+            <div class="txt"><b>${esc(c.name)}</b><span>${last ? esc((last.from === 'bureau' ? 'You: ' : '') + last.text) : 'No messages yet'}</span></div>
+          </div>`).join('') || '<div class="empty">No clients found.</div>';
+      }
+
+      function renderThread() {
+        const c = current ? getClient(current) : null;
+        const body = $('#chat-body');
+        if (!c) {
+          $('#chat-title').textContent = 'Select a conversation';
+          body.innerHTML = '<div class="empty">Choose a client on the left to read or send messages.</div>';
+          $('#chat-form').classList.add('hidden');
+          return;
+        }
+        $('#chat-title').textContent = isStaff ? `${c.name} (${c.id})` : 'Chat with the bureau';
+        $('#chat-form').classList.remove('hidden');
+        $('#as-client-wrap').classList.toggle('hidden', !isStaff);
+
+        const msgs = getMessages().filter(m => m.clientId === c.id).sort((a, b) => new Date(a.time) - new Date(b.time));
+        body.innerHTML = msgs.length ? msgs.map(m => {
+          // Staff see bureau messages on the right; clients see their own on the right
+          const mine = isStaff ? m.from === 'bureau' : m.from === 'client';
+          return `<div class="bubble ${mine ? 'bureau' : 'client'}">${esc(m.text)}<small>${fmtDate(m.time)} ${fmtTime(m.time)}</small></div>`;
+        }).join('') : '<div class="empty">No messages yet. Say hello!</div>';
+        body.scrollTop = body.scrollHeight;
+      }
+
+      $('#rows').addEventListener('click', e => {
+        const row = e.target.closest('.chat-row');
+        if (!row) return;
+        current = row.dataset.id;
+        renderList(); renderThread();
+      });
+      $('#search').addEventListener('input', renderList);
+
+      $('#chat-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const text = $('#text').value.trim();
+        if (!text || !current) return;
+        const msgs = getMessages();
+        const from = isStaff ? ($('#as-client').checked ? 'client' : 'bureau') : 'client';
+        msgs.push({ id: uid('G', msgs), clientId: current, from, text, time: new Date().toISOString() });
+        saveMessages(msgs);
+        $('#text').value = '';
+        renderList(); renderThread();
+      });
+
+      renderList();
+      renderThread();
+    }
+  </script>
+</body>
+</html>

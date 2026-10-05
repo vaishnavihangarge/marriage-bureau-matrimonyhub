@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="login-wrap">
+    <section class="login-hero">
+      <h1>MatrimonyHub</h1>
+      <p>A marriage bureau management system to register clients, find compatible matches and track every step to a successful marriage.</p>
+      <ul>
+        <li>Client profiles with partner preferences</li>
+        <li>Automatic compatibility matching</li>
+        <li>Inquiries, messages and success stories</li>
+      </ul>
+    </section>
+
+    <section class="login-panel">
+      <div class="login-box">
+        <div class="tabs">
+          <button type="button" id="tab-login" class="active">Login</button>
+          <button type="button" id="tab-register">Register staff</button>
+        </div>
+
+        <div id="error" class="error hidden"></div>
+
+        <!-- LOGIN FORM -->
+        <form id="login-form" novalidate>
+          <div class="field" style="margin-bottom:12px">
+            <label for="role">Login as</label>
+            <select id="role">
+              <option value="staff">Bureau staff</option>
+              <option value="client">Client</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:12px">
+            <label for="user" id="user-label">Username</label>
+            <input id="user" autocomplete="username">
+          </div>
+          <div class="field" style="margin-bottom:16px">
+            <label for="pass" id="pass-label">Password</label>
+            <input id="pass" type="password" autocomplete="current-password">
+          </div>
+          <button class="btn" style="width:100%" type="submit">Sign in</button>
+          <div class="demo-note" id="demo-note"></div>
+        </form>
+
+        <!-- STAFF REGISTER FORM -->
+        <form id="register-form" class="hidden" novalidate>
+          <div class="field" style="margin-bottom:12px">
+            <label for="r-name">Full name</label>
+            <input id="r-name">
+          </div>
+          <div class="field" style="margin-bottom:12px">
+            <label for="r-user">Username</label>
+            <input id="r-user" autocomplete="username">
+          </div>
+          <div class="field" style="margin-bottom:16px">
+            <label for="r-pass">Password (min 6 characters)</label>
+            <input id="r-pass" type="password" autocomplete="new-password">
+          </div>
+          <button class="btn" style="width:100%" type="submit">Create staff account</button>
+          <div class="demo-note">Clients are registered by bureau staff from inside the system.</div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    // Already logged in? Go straight to the right page.
+    const existing = getSession();
+    if (existing) location.replace(existing.role === 'staff' ? 'dashboard.html' : 'profile.html');
+
+    const errorBox = $('#error');
+    const showError = msg => { errorBox.textContent = msg; errorBox.classList.toggle('hidden', !msg); };
+
+    // Switch between Login and Register tabs
+    function showTab(which) {
+      const isLogin = which === 'login';
+      $('#login-form').classList.toggle('hidden', !isLogin);
+      $('#register-form').classList.toggle('hidden', isLogin);
+      $('#tab-login').classList.toggle('active', isLogin);
+      $('#tab-register').classList.toggle('active', !isLogin);
+      showError('');
+    }
+    $('#tab-login').onclick = () => showTab('login');
+    $('#tab-register').onclick = () => showTab('register');
+
+    // Labels change depending on the role
+    function updateRole() {
+      const staff = $('#role').value === 'staff';
+      $('#user-label').textContent = staff ? 'Username' : 'Client ID';
+      $('#pass-label').textContent = staff ? 'Password' : 'Registered phone number';
+      $('#user').placeholder = staff ? 'admin' : 'e.g. C001';
+      $('#demo-note').innerHTML = staff
+        ? 'Demo staff login: <b>admin</b> / <b>admin123</b>'
+        : 'Demo client login: Client ID <b>C001</b> and phone <b>' + (getClient('C001') ? getClient('C001').phone : '') + '</b>';
+      $('#pass').type = staff ? 'password' : 'text';
+    }
+    $('#role').onchange = updateRole;
+    updateRole();
+
+    $('#login-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const role = $('#role').value;
+      const user = $('#user').value.trim();
+      const pass = $('#pass').value.trim();
+      if (!user || !pass) return showError('Please fill in both fields.');
+
+      if (role === 'staff') {
+        const found = getStaff().find(s => s.username.toLowerCase() === user.toLowerCase() && s.password === pass);
+        if (!found) return showError('Wrong username or password.');
+        save(K.session, { role: 'staff', username: found.username, name: found.name });
+        location.href = 'dashboard.html';
+      } else {
+        const c = getClients().find(x => x.id.toLowerCase() === user.toLowerCase() && x.phone === pass);
+        if (!c) return showError('Client ID and phone number do not match.');
+        save(K.session, { role: 'client', username: c.id, name: c.name, clientId: c.id });
+        location.href = 'profile.html';
+      }
+    });
+
+    $('#register-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = $('#r-name').value.trim();
+      const username = $('#r-user').value.trim();
+      const password = $('#r-pass').value;
+      if (!name || !username || !password) return showError('Please fill in all fields.');
+      if (!/^[a-zA-Z0-9_.]{3,}$/.test(username)) return showError('Username must be 3+ letters/numbers.');
+      if (password.length < 6) return showError('Password must be at least 6 characters.');
+      const staff = getStaff();
+      if (staff.some(s => s.username.toLowerCase() === username.toLowerCase())) return showError('That username is already taken.');
+      staff.push({ username, password, name });
+      saveStaff(staff);
+      save(K.session, { role: 'staff', username, name });
+      location.href = 'dashboard.html';
+    });
+  </script>
+</body>
+</html>

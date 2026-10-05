@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reports - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="page-head no-print">
+      <p class="muted">Summary of clients, matches and success rate.</p>
+      <div class="btn-row">
+        <button class="btn secondary" id="csv-btn">Download clients (CSV)</button>
+        <button class="btn" onclick="window.print()">Print report</button>
+      </div>
+    </div>
+
+    <div class="grid cols-4" id="stats" style="margin-bottom:20px"></div>
+
+    <div class="grid cols-2">
+      <section class="card"><h3>Gender</h3><div id="by-gender"></div></section>
+      <section class="card"><h3>Religion</h3><div id="by-religion"></div></section>
+      <section class="card"><h3>Age groups</h3><div id="by-age"></div></section>
+      <section class="card"><h3>Top cities</h3><div id="by-city"></div></section>
+      <section class="card"><h3>Client status</h3><div id="by-status"></div></section>
+      <section class="card"><h3>Match outcomes</h3><div id="by-match"></div></section>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if (initPage('reports', 'Reports', { staffOnly: true })) {
+      const clients = getClients(), matches = getMatches(), stories = getStories();
+
+      // Count how many times each value appears -> [[value, count], ...] biggest first
+      const countBy = (list, fn) => {
+        const map = {};
+        list.forEach(x => { const k = fn(x); map[k] = (map[k] || 0) + 1; });
+        return Object.entries(map).sort((a, b) => b[1] - a[1]);
+      };
+      // Draw horizontal bars into an element
+      function bars(el, rows) {
+        const max = Math.max(1, ...rows.map(r => r[1]));
+        $(el).innerHTML = rows.length
+          ? rows.map(([label, n]) => `<div class="hbar"><span>${esc(label)}</span><div class="bar"><span style="width:${(n / max) * 100}%"></span></div><span class="val">${n}</span></div>`).join('')
+          : '<div class="empty">No data</div>';
+      }
+
+      // Success rate = married matches out of all matches that were proposed
+      const married = matches.filter(m => m.status === 'Married').length;
+      const rate = matches.length ? Math.round((married / matches.length) * 100) : 0;
+      const avgAge = clients.length ? Math.round(clients.reduce((s, c) => s + c.age, 0) / clients.length) : 0;
+      $('#stats').innerHTML = [
+        ['Total clients', clients.length, ''],
+        ['Matches proposed', matches.length, 'light'],
+        ['Success rate', rate + '%', 'green'],
+        ['Average age', avgAge, 'orange']
+      ].map(([l, n, cls]) => `<div class="card stat ${cls}" style="margin-bottom:0"><span class="num">${n}</span><span class="label">${l}</span></div>`).join('');
+
+      bars('#by-gender', countBy(clients, c => c.gender));
+      bars('#by-religion', countBy(clients, c => c.religion));
+      bars('#by-age', countBy(clients, c => c.age < 25 ? '18-24' : c.age < 30 ? '25-29' : c.age < 35 ? '30-34' : '35+').sort((a, b) => a[0].localeCompare(b[0])));
+      bars('#by-city', countBy(clients, c => c.city).slice(0, 6));
+      bars('#by-status', countBy(clients, c => c.status));
+      bars('#by-match', MATCH_STATUS.map(s => [s, matches.filter(m => m.status === s).length]));
+
+      // Export clients as CSV (opens in Excel)
+      $('#csv-btn').onclick = () => {
+        const cols = ['id', 'name', 'gender', 'age', 'religion', 'city', 'education', 'profession', 'income', 'maritalStatus', 'status', 'phone', 'email'];
+        const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const csv = [cols.join(','), ...clients.map(c => cols.map(k => cell(c[k])).join(','))].join('\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+        a.download = 'clients.csv';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      };
+    }
+  </script>
+</body>
+</html>

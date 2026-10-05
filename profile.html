@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div id="view"></div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    const session = initPage('clients', 'Profile Detail');
+    if (session) {
+      const isStaff = session.role === 'staff';
+      // Clients can only see their own profile
+      const id = isStaff ? new URLSearchParams(location.search).get('id') : session.clientId;
+      const c = id ? getClient(id) : null;
+      const view = $('#view');
+
+      if (!c) {
+        view.innerHTML = `<div class="card empty">Client not found.<br><br><a class="btn" href="clients.html">Back to directory</a></div>`;
+      } else {
+        const p = c.pref || {};
+        const kv = rows => `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v || '-')}</dd>`).join('')}</dl>`;
+        const top = findMatches(c).slice(0, 3);
+        const myMatches = getMatches().filter(m => m.aId === c.id || m.bId === c.id);
+
+        view.innerHTML = `
+          <div class="card">
+            <div class="profile-head">
+              ${c.photo ? `<img class="photo-preview" style="width:120px;height:120px" src="${c.photo}" alt="">` : avatar(c, 120)}
+              <div style="flex:1;min-width:220px">
+                <h1>${esc(c.name)}</h1>
+                <p class="muted">${esc(c.id)} - ${esc(c.gender)}, ${c.age} yrs - ${esc(c.city)}, ${esc(c.state)}</p>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${badge(c.status)}
+                  <span class="small muted">Registered ${fmtDate(c.createdAt)}</span></div>
+              </div>
+              <div class="btn-row no-print">
+                <a class="btn secondary" href="register.html?edit=${esc(c.id)}">Edit</a>
+                ${isStaff ? `<a class="btn" href="matches.html?client=${esc(c.id)}">Find matches</a>
+                <button class="btn secondary" onclick="window.print()">Print</button>` : ''}
+              </div>
+            </div>
+            ${c.about ? `<p style="margin-top:14px"><i>"${esc(c.about)}"</i></p>` : ''}
+          </div>
+
+          <div class="grid cols-2">
+            <section class="card"><h3>Personal</h3>${kv([
+              ['Marital status', c.maritalStatus], ['Height', c.height ? c.height + ' cm' : ''],
+              ['Religion', c.religion], ['Caste / community', c.caste], ['Mother tongue', c.motherTongue],
+              ['Phone', c.phone], ['Email', c.email]])}</section>
+            <section class="card"><h3>Family</h3>${kv([
+              ["Father's occupation", c.fatherOcc], ["Mother's occupation", c.motherOcc],
+              ['Siblings', String(c.siblings ?? '')], ['Family type', c.familyType]])}</section>
+            <section class="card"><h3>Education &amp; career</h3>${kv([
+              ['Education', c.education], ['Profession', c.profession], ['Annual income', fmtMoney(c.income)]])}</section>
+            <section class="card"><h3>Partner preferences</h3>${kv([
+              ['Age', `${p.ageMin || '-'} to ${p.ageMax || '-'}`], ['Religion', p.religion], ['City', p.city],
+              ['Minimum education', p.education], ['Marital status', p.maritalStatus]])}</section>
+          </div>
+
+          ${isStaff ? `
+          <section class="card no-print">
+            <div class="card-head"><h3>Status</h3></div>
+            <div class="toolbar" style="margin:0">
+              <select id="status-sel" style="min-width:180px">${CLIENT_STATUS.map(s => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+              <button class="btn sm" id="status-save">Update status</button>
+              <a class="btn sm secondary" href="messages.html?client=${esc(c.id)}">Send message</a>
+              <button class="btn sm danger" id="del-btn">Delete client</button>
+            </div>
+          </section>` : ''}
+
+          <section class="card">
+            <div class="card-head"><h3>Top matches</h3>${isStaff ? `<a class="btn sm secondary" href="matches.html?client=${esc(c.id)}">See all</a>` : ''}</div>
+            ${top.length ? top.map(t => `
+              <div class="match-item">
+                ${avatar(t.client, 46)}
+                <div class="match-info"><h3>${isStaff ? `<a href="profile.html?id=${esc(t.client.id)}">${esc(t.client.name)}</a>` : esc(t.client.name)}</h3>
+                  <div class="small muted">${t.client.age} yrs - ${esc(t.client.city)} - ${esc(t.client.profession)}</div></div>
+                <div class="score"><div class="pct">${t.pct}%</div><div class="bar"><span style="width:${t.pct}%"></span></div></div>
+              </div>`).join('') : '<div class="empty">No matches available yet.</div>'}
+          </section>
+
+          ${myMatches.length ? `<section class="card"><h3>Match history</h3>${myMatches.map(m => {
+            const other = getClient(m.aId === c.id ? m.bId : m.aId);
+            return `<div class="match-item"><div class="match-info"><b>${esc(other ? other.name : 'Deleted client')}</b>
+              <div class="small muted">${fmtDate(m.date)}</div></div>${badge(m.status)}</div>`;
+          }).join('')}</section>` : ''}
+        `;
+
+        if (isStaff) {
+          $('#status-save').onclick = () => {
+            const clients = getClients();
+            clients.find(x => x.id === c.id).status = $('#status-sel').value;
+            saveClients(clients);
+            toast('Status updated');
+            setTimeout(() => location.reload(), 600);
+          };
+          $('#del-btn').onclick = () => {
+            if (confirm(`Delete ${c.name}? Their matches, inquiries and messages will also be removed.`)) {
+              deleteClientEverywhere(c.id);
+              location.href = 'clients.html';
+            }
+          };
+        }
+      }
+    }
+  </script>
+</body>
+</html>

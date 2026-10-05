@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inquiries - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="grid cols-3" id="stats" style="margin-bottom:20px"></div>
+
+    <section class="card">
+      <div class="card-head"><h3>Log a new inquiry / interest</h3></div>
+      <form id="inq-form" class="form-grid" novalidate>
+        <div class="field"><label>From (interested client) <span class="req">*</span></label><select id="i-from"></select></div>
+        <div class="field"><label>Interested in <span class="req">*</span></label><select id="i-to"></select></div>
+        <div class="field full"><label>Note</label><textarea id="i-note" maxlength="300" placeholder="Any details from the family or the client..."></textarea></div>
+        <div class="field full"><div><button class="btn" type="submit">Add inquiry</button></div></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h3>All inquiries</h3>
+        <select id="filter" style="width:auto"></select>
+      </div>
+      <div class="table-wrap" id="table"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if (initPage('inquiries', 'Inquiries & Interests', { staffOnly: true })) {
+      const opts = () => clientOptions();
+      fillSelect($('#i-from'), opts(), { placeholder: 'Select client' });
+      fillSelect($('#i-to'), opts(), { placeholder: 'Select client' });
+      fillSelect($('#filter'), INQUIRY_STATUS, { placeholder: 'All statuses' });
+
+      function render() {
+        const all = getInquiries();
+        $('#stats').innerHTML = INQUIRY_STATUS.map(s => {
+          const n = all.filter(q => q.status === s).length;
+          const cls = s === 'Accepted' ? 'green' : s === 'New' ? 'orange' : 'light';
+          return `<div class="card stat ${cls}" style="margin-bottom:0"><span class="num">${n}</span><span class="label">${s}</span></div>`;
+        }).join('');
+
+        const f = $('#filter').value;
+        const list = all.filter(q => !f || q.status === f).sort((a, b) => new Date(b.date) - new Date(a.date));
+        if (!list.length) { $('#table').innerHTML = '<div class="empty">No inquiries to show.</div>'; return; }
+
+        $('#table').innerHTML = `<table>
+          <thead><tr><th>Date</th><th>From</th><th>Interested in</th><th>Note</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>${list.map(q => {
+            const from = getClient(q.fromId), to = getClient(q.toId);
+            return `<tr>
+              <td>${fmtDate(q.date)}</td>
+              <td>${from ? `<a href="profile.html?id=${esc(from.id)}">${esc(from.name)}</a>` : 'Deleted'}</td>
+              <td>${to ? `<a href="profile.html?id=${esc(to.id)}">${esc(to.name)}</a>` : 'Deleted'}</td>
+              <td style="max-width:260px">${esc(q.note) || '-'}</td>
+              <td>${badge(q.status)}</td>
+              <td><div class="btn-row">
+                ${q.status !== 'Accepted' ? `<button class="btn sm ok" data-act="Accepted" data-id="${q.id}">Accept</button>` : ''}
+                ${q.status !== 'Declined' ? `<button class="btn sm danger" data-act="Declined" data-id="${q.id}">Decline</button>` : ''}
+                ${q.status === 'Accepted' && from && to ? `<button class="btn sm" data-act="match" data-id="${q.id}">Create match</button>` : ''}
+                <button class="btn sm secondary" data-act="delete" data-id="${q.id}">Delete</button>
+              </div></td>
+            </tr>`;
+          }).join('')}</tbody></table>`;
+      }
+
+      // Add a new inquiry
+      $('#inq-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const fromId = $('#i-from').value, toId = $('#i-to').value;
+        if (!fromId || !toId) return toast('Please select both clients.');
+        if (fromId === toId) return toast('A client cannot send an inquiry to themselves.');
+        const a = getClient(fromId), b = getClient(toId);
+        if (a.gender === b.gender) return toast('Inquiries should be between a male and a female client.');
+        const list = getInquiries();
+        if (list.some(q => q.fromId === fromId && q.toId === toId && q.status === 'New')) return toast('This inquiry is already open.');
+        list.push({ id: uid('Q', list), fromId, toId, note: $('#i-note').value.trim(), status: 'New', date: new Date().toISOString() });
+        saveInquiries(list);
+        e.target.reset();
+        toast('Inquiry added');
+        render();
+      });
+
+      // Accept / Decline / Create match / Delete
+      $('#table').addEventListener('click', e => {
+        const { act, id } = e.target.dataset;
+        if (!act) return;
+        const list = getInquiries();
+        const q = list.find(x => x.id === id);
+        if (act === 'delete') {
+          if (!confirm('Delete this inquiry?')) return;
+          saveInquiries(list.filter(x => x.id !== id));
+        } else if (act === 'match') {
+          const matches = getMatches();
+          const exists = matches.some(m => (m.aId === q.fromId && m.bId === q.toId) || (m.aId === q.toId && m.bId === q.fromId));
+          if (exists) return toast('A match for this pair already exists.');
+          matches.push({ id: uid('M', matches), aId: q.fromId, bId: q.toId, status: 'Proposed', date: new Date().toISOString() });
+          saveMatches(matches);
+          return toast('Match created. See Matchmaking.');
+        } else {
+          q.status = act;
+          saveInquiries(list);
+        }
+        render();
+      });
+      $('#filter').addEventListener('change', render);
+      render();
+    }
+  </script>
+</body>
+</html>

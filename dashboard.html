@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard - MatrimonyHub</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="page" class="content">
+    <div class="grid cols-4" id="stats"></div>
+
+    <div class="grid cols-2" style="margin-top:20px">
+      <section class="card">
+        <div class="card-head"><h3>Recent registrations</h3><a class="btn sm secondary" href="clients.html">View all</a></div>
+        <div id="recent-clients"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>Latest inquiries</h3><a class="btn sm secondary" href="inquiries.html">View all</a></div>
+        <div id="recent-inquiries"></div>
+      </section>
+    </div>
+
+    <div class="grid cols-2">
+      <section class="card">
+        <div class="card-head"><h3>Match progress</h3><a class="btn sm secondary" href="matches.html">Open matchmaking</a></div>
+        <div id="match-bars"></div>
+      </section>
+      <section class="card">
+        <h3>Quick actions</h3>
+        <div class="btn-row" style="margin-top:8px">
+          <a class="btn" href="register.html">+ Register new client</a>
+          <a class="btn secondary" href="matches.html">Find matches</a>
+          <a class="btn secondary" href="inquiries.html">Log inquiry</a>
+          <a class="btn secondary" href="reports.html">View reports</a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    if (initPage('dashboard', 'Dashboard', { staffOnly: true })) {
+      const clients = getClients(), matches = getMatches(), inquiries = getInquiries(), stories = getStories();
+
+      // Stat tiles
+      const activeMatches = matches.filter(m => m.status === 'Proposed' || m.status === 'Accepted').length;
+      const newInquiries = inquiries.filter(q => q.status === 'New').length;
+      $('#stats').innerHTML = [
+        ['Total clients', clients.length, ''],
+        ['Active matches', activeMatches, 'green'],
+        ['Open inquiries', newInquiries, 'orange'],
+        ['Success stories', stories.length, 'light']
+      ].map(([label, num, cls]) => `<div class="card stat ${cls}" style="margin-bottom:0"><span class="num">${num}</span><span class="label">${label}</span></div>`).join('');
+
+      // Recent registrations (newest first)
+      const recent = [...clients].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
+      $('#recent-clients').innerHTML = recent.length ? recent.map(c => `
+        <div class="match-item" style="padding:9px 0">
+          ${avatar(c, 40)}
+          <div class="match-info" style="min-width:140px">
+            <a href="profile.html?id=${c.id}"><b>${esc(c.name)}</b></a>
+            <div class="small muted">${c.age} yrs - ${esc(c.city)} - ${fmtDate(c.createdAt)}</div>
+          </div>
+          ${badge(c.status)}
+        </div>`).join('') : '<div class="empty">No clients yet.</div>';
+
+      // Latest inquiries
+      const latest = [...inquiries].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 4);
+      $('#recent-inquiries').innerHTML = latest.length ? latest.map(q => {
+        const from = getClient(q.fromId), to = getClient(q.toId);
+        return `<div class="match-item" style="padding:9px 0">
+          <div class="match-info"><b>${esc(from ? from.name : 'Unknown')}</b> &rarr; <b>${esc(to ? to.name : 'Unknown')}</b>
+            <div class="small muted">${fmtDate(q.date)}</div></div>
+          ${badge(q.status)}
+        </div>`;
+      }).join('') : '<div class="empty">No inquiries yet.</div>';
+
+      // Match progress bars
+      const total = matches.length || 1;
+      $('#match-bars').innerHTML = MATCH_STATUS.map(s => {
+        const n = matches.filter(m => m.status === s).length;
+        return `<div class="hbar"><span>${s}</span><div class="bar"><span style="width:${(n / total) * 100}%"></span></div><span class="val">${n}</span></div>`;
+      }).join('');
+    }
+  </script>
+</body>
+</html>
