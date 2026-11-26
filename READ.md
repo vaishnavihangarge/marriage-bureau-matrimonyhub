@@ -50,7 +50,7 @@ This project helped me explore how AI tools can support the web development lear
 
 🌐 Live Demo
 
-https://vaishnavihangarge.github.io/marriage-bureau-matrimonyhub/dashboard.html
+ https://vaishnavihangarge.github.io/marriage-bureau-matrimonyhub/
 
 👩‍💻 Developer
 
